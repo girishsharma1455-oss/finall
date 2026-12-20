@@ -18,6 +18,6 @@ docker image prune -f
 echo "--- Health checks ---"
 sleep 5
 curl -sf http://localhost:4000/health && echo " Backend OK" || echo " Backend FAILED"
-curl -sf http://localhost:3000 > /dev/null && echo " Frontend OK" || echo " Frontend FAILED"
+curl -sf http://localhost:3001 > /dev/null && echo " Frontend OK" || echo " Frontend FAILED"
 
 echo "--- Deploy complete ---"
