@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Finall">
+  <defs>
+    <linearGradient id="finall-blue" x1="8" y1="10" x2="52" y2="44" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2E8CFF" />
+      <stop offset="1" stop-color="#1E63F0" />
+    </linearGradient>
+    <linearGradient id="finall-violet" x1="10" y1="36" x2="54" y2="60" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7B3BFF" />
+      <stop offset="1" stop-color="#5B2BE8" />
+    </linearGradient>
+    <linearGradient id="finall-lines" x1="2" y1="22" x2="16" y2="42" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#58B4FF" />
+      <stop offset="0.55" stop-color="#7C7BFF" />
+      <stop offset="1" stop-color="#A45CFF" />
+    </linearGradient>
+  </defs>
+  <rect x="3" y="22" width="11" height="4" rx="2" fill="url(#finall-lines)" />
+  <rect x="1" y="30" width="14" height="4" rx="2" fill="url(#finall-lines)" opacity="0.9" />
+  <rect x="5" y="38" width="9" height="4" rx="2" fill="url(#finall-lines)" opacity="0.8" />
+  <path
+    d="M20 12h27c4.2 0 7 3.4 6 7.4l-1.9 7.8c-.6 2.6-2.9 4.4-5.6 4.4H21.2c-3.9 0-6.9-3.1-6.9-7v-5.4c0-4 2.5-7.2 5.7-7.2z"
+    fill="url(#finall-blue)"
+  />
+  <path
+    d="M14.5 35.2 33 45.6c1.9 1.1 4.2 1.1 6.1 0l13.4-7.9v13.6c0 4.3-3.5 7.7-7.8 7.7H22.3c-4.3 0-7.8-3.4-7.8-7.7V35.2z"
+    fill="url(#finall-violet)"
+  />
+  <path d="M15.5 29.5 32 39l16.5-9.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

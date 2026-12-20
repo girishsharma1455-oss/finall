@@ -1,0 +1,335 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id        String   @id
+  name      String
+  slug      String   @unique
+  plan      String   @default("trial")
+  createdAt String   @map("created_at")
+
+  users       User[]
+  vendors     Vendor[]
+  purchaseOrders PurchaseOrder[]
+  mailboxes   Mailbox[]
+  emails      Email[]
+  attachments Attachment[]
+  invoices    Invoice[]
+  payments    Payment[]
+  allocations PaymentAllocation[]
+  auditRuns   AuditRun[]
+  findings    Finding[]
+  events      Event[]
+
+  @@map("tenants")
+}
+
+model User {
+  id           String @id
+  tenantId     String @map("tenant_id")
+  email        String @unique
+  name         String
+  passwordHash String @map("password_hash")
+  role         String @default("admin")
+  createdAt    String @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("users")
+}
+
+model Vendor {
+  id             String  @id
+  tenantId       String  @map("tenant_id")
+  name           String
+  normalizedName String  @map("normalized_name")
+  taxId          String? @map("tax_id")
+  email          String?
+  bankName       String? @map("bank_name")
+  bankAccount    String? @map("bank_account")
+  currency       String  @default("USD")
+  status         String  @default("active")
+  notes          String?
+  createdAt      String  @map("created_at")
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoices       Invoice[]
+  payments       Payment[]
+  purchaseOrders PurchaseOrder[]
+
+  @@unique([tenantId, normalizedName])
+  @@map("vendors")
+}
+
+model PurchaseOrder {
+  id           String  @id
+  tenantId     String  @map("tenant_id")
+  poNumber     String  @map("po_number")
+  vendorId     String? @map("vendor_id")
+  currency     String  @default("USD")
+  subtotalCents Int    @default(0) @map("subtotal_cents")
+  taxCents     Int     @default(0) @map("tax_cents")
+  totalCents   Int     @default(0) @map("total_cents")
+  status       String  @default("open")
+  issuedAt     String  @map("issued_at")
+  notes        String?
+  createdAt    String  @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vendor Vendor? @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  lines  PoLine[]
+
+  @@unique([tenantId, poNumber])
+  @@map("purchase_orders")
+}
+
+model PoLine {
+  id             String @id
+  poId           String @map("po_id")
+  lineNo         Int    @map("line_no")
+  description    String
+  quantity       Float  @default(1)
+  unitPriceCents Int    @default(0) @map("unit_price_cents")
+  amountCents    Int    @default(0) @map("amount_cents")
+
+  po PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+
+  @@map("po_lines")
+}
+
+model Mailbox {
+  id           String  @id
+  tenantId     String  @map("tenant_id")
+  address      String
+  provider     String  @default("imap")
+  imapHost     String? @map("imap_host")
+  imapPort     Int?    @default(993) @map("imap_port")
+  imapUser     String? @map("imap_user")
+  imapPassword String? @map("imap_password")
+  refreshToken String? @map("refresh_token")
+  accessToken  String? @map("access_token")
+  tokenExpiry  String? @map("token_expiry")
+  oauthScope   String? @map("oauth_scope")
+  folder       String? @default("INBOX")
+  status       String  @default("active")
+  lastSyncedAt String? @map("last_synced_at")
+  createdAt    String  @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  emails Email[]
+
+  @@map("mailboxes")
+}
+
+model Email {
+  id              String  @id
+  tenantId        String  @map("tenant_id")
+  mailboxId       String? @map("mailbox_id")
+  messageId       String  @map("message_id")
+  fromAddress     String  @map("from_address")
+  fromName        String? @map("from_name")
+  toAddress       String? @map("to_address")
+  subject         String
+  receivedAt      String  @map("received_at")
+  bodyText        String? @map("body_text")
+  attachmentCount Int     @default(0) @map("attachment_count")
+  hasInvoice      Int     @default(0) @map("has_invoice")
+  rawSha256       String? @map("raw_sha256")
+  status          String  @default("received")
+  error           String?
+  processedAt     String? @map("processed_at")
+  createdAt       String  @map("created_at")
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  mailbox     Mailbox?     @relation(fields: [mailboxId], references: [id], onDelete: SetNull)
+  attachments Attachment[]
+  invoices    Invoice[]
+
+  @@unique([tenantId, messageId])
+  @@index([tenantId, receivedAt])
+  @@map("emails")
+}
+
+model Attachment {
+  id          String  @id
+  tenantId    String  @map("tenant_id")
+  emailId     String  @map("email_id")
+  filename    String
+  mimeType    String  @map("mime_type")
+  sizeBytes   Int     @default(0) @map("size_bytes")
+  storagePath String? @map("storage_path")
+  sha256      String
+  kind        String  @default("other")
+  textContent String? @map("text_content")
+  createdAt   String  @map("created_at")
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  email    Email     @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  invoices Invoice[]
+
+  @@index([emailId])
+  @@index([tenantId, sha256])
+  @@map("attachments")
+}
+
+model Invoice {
+  id            String  @id
+  tenantId      String  @map("tenant_id")
+  vendorId      String? @map("vendor_id")
+  emailId       String? @map("email_id")
+  attachmentId  String? @map("attachment_id")
+  invoiceNumber String? @map("invoice_number")
+  issueDate     String? @map("issue_date")
+  dueDate       String? @map("due_date")
+  currency      String  @default("USD")
+  subtotalCents Int     @default(0) @map("subtotal_cents")
+  taxCents      Int     @default(0) @map("tax_cents")
+  cgstCents     Int     @default(0) @map("cgst_cents")
+  sgstCents     Int     @default(0) @map("sgst_cents")
+  igstCents     Int     @default(0) @map("igst_cents")
+  totalCents    Int     @default(0) @map("total_cents")
+  poNumber      String? @map("po_number")
+  bankAccount   String? @map("bank_account")
+  vendorGstin   String? @map("vendor_gstin")
+  hsnCode       String? @map("hsn_code")
+  status        String  @default("pending")
+  confidence    Float   @default(0)
+  source        String  @default("email")
+  extractionJson String? @map("extraction_json")
+  createdAt     String  @map("created_at")
+
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vendor      Vendor?             @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  email       Email?              @relation(fields: [emailId], references: [id], onDelete: SetNull)
+  attachment  Attachment?         @relation(fields: [attachmentId], references: [id], onDelete: SetNull)
+  lines       InvoiceLine[]
+  allocations PaymentAllocation[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, dueDate])
+  @@index([vendorId])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id             String  @id
+  invoiceId      String  @map("invoice_id")
+  lineNo         Int     @map("line_no")
+  description    String
+  quantity       Float   @default(1)
+  unitPriceCents Int     @default(0) @map("unit_price_cents")
+  taxRate        Float?  @map("tax_rate")
+  amountCents    Int     @default(0) @map("amount_cents")
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@map("invoice_lines")
+}
+
+model Payment {
+  id            String  @id
+  tenantId      String  @map("tenant_id")
+  vendorId      String? @map("vendor_id")
+  paidAt        String  @map("paid_at")
+  amountCents   Int     @map("amount_cents")
+  currency      String  @default("USD")
+  method        String  @default("ach")
+  reference     String?
+  bankReference String? @map("bank_reference")
+  memo          String?
+  source        String  @default("bank")
+  createdAt     String  @map("created_at")
+
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vendor      Vendor?             @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  allocations PaymentAllocation[]
+
+  @@index([tenantId, paidAt])
+  @@index([vendorId])
+  @@map("payments")
+}
+
+model PaymentAllocation {
+  id          String @id
+  tenantId    String @map("tenant_id")
+  paymentId   String @map("payment_id")
+  invoiceId   String @map("invoice_id")
+  amountCents Int    @map("amount_cents")
+  createdAt   String @map("created_at")
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId])
+  @@index([invoiceId])
+  @@map("payment_allocations")
+}
+
+model AuditRun {
+  id              String  @id
+  tenantId        String  @map("tenant_id")
+  trigger         String  @default("manual")
+  startedAt       String  @map("started_at")
+  finishedAt      String? @map("finished_at")
+  durationMs      Int?    @map("duration_ms")
+  invoicesScanned Int     @default(0) @map("invoices_scanned")
+  paymentsScanned Int     @default(0) @map("payments_scanned")
+  findingsCount   Int     @default(0) @map("findings_count")
+  atRiskCents     Int     @default(0) @map("at_risk_cents")
+  status          String  @default("running")
+  summaryJson     String? @map("summary_json")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, startedAt])
+  @@map("audit_runs")
+}
+
+model Finding {
+  id                String  @id
+  tenantId          String  @map("tenant_id")
+  auditRunId        String? @map("audit_run_id")
+  ruleCode          String  @map("rule_code")
+  severity          String
+  entityType        String  @map("entity_type")
+  entityId          String  @map("entity_id")
+  entityLabel       String? @map("entity_label")
+  title             String
+  detail            String
+  amountImpactCents Int     @default(0) @map("amount_impact_cents")
+  currency          String  @default("USD")
+  status            String  @default("open")
+  metadataJson      String? @map("metadata_json")
+  firstSeenAt       String  @map("first_seen_at")
+  lastSeenAt        String  @map("last_seen_at")
+  resolvedAt        String? @map("resolved_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, severity])
+  @@map("findings")
+}
+
+model Event {
+  id           String  @id
+  tenantId     String  @map("tenant_id")
+  type         String
+  message      String
+  entityType   String? @map("entity_type")
+  entityId     String? @map("entity_id")
+  metadataJson String? @map("metadata_json")
+  createdAt    String  @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@map("events")
+}
