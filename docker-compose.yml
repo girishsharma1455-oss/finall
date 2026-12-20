@@ -1,0 +1,25 @@
+services:
+  backend:
+    image: ghcr.io/${GITHUB_REPO}/backend:latest
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    environment:
+      - NODE_ENV=production
+      - PORT=4000
+      - DATABASE_URL=${DATABASE_URL:-file:./data/finall.db}
+      - CORS_ORIGINS=${CORS_ORIGINS}
+    volumes:
+      - backend-data:/app/data
+
+  frontend:
+    image: ghcr.io/${GITHUB_REPO}/frontend:latest
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+
+volumes:
+  backend-data:
