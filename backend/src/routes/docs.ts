@@ -113,18 +113,21 @@ docsRouter.put('/:id', asyncHandler(async (req: AuthedRequest, res: any) => {
   if (input.title !== undefined) data.title = input.title;
   if (input.content !== undefined) data.content = input.content;
 
-  const row = await prisma.document.update({
-    where: { id: existing.id },
+  const updated = await prisma.document.updateMany({
+    where: { id: req.params.id, tenantId },
     data,
   });
+  if (updated.count === 0) throw notFound('Document not found');
+
+  const row = await prisma.document.findFirst({ where: { id: req.params.id, tenantId } });
+  if (!row) throw notFound('Document not found');
 
   res.json({ item: toDoc(row) });
 }));
 
 docsRouter.delete('/:id', asyncHandler(async (req: AuthedRequest, res: any) => {
   const { tenantId } = getAuth(req);
-  const existing = await prisma.document.findFirst({ where: { id: req.params.id, tenantId }, select: { id: true } });
-  if (!existing) throw notFound('Document not found');
-  await prisma.document.delete({ where: { id: existing.id } });
+  const deleted = await prisma.document.deleteMany({ where: { id: req.params.id, tenantId } });
+  if (deleted.count === 0) throw notFound('Document not found');
   res.json({ ok: true });
 }));
