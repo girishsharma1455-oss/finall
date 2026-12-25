@@ -87,6 +87,7 @@ function normalizeSheet(input: unknown, index: number): Sheet {
 
   let celldata: CellWithRowAndCol[] = [];
 
+  const fromData: CellWithRowAndCol[] = [];
   if (data) {
     // Data matrix is the most faithful representation of current cell state.
     for (let r = 0; r < data.length; r += 1) {
@@ -95,18 +96,29 @@ function normalizeSheet(input: unknown, index: number): Sheet {
       for (let c = 0; c < row.length; c += 1) {
         const cell = row[c] as Cell | null | undefined;
         if (isNonEmptyCell(cell)) {
-          celldata.push({ r, c, v: { ...(cell as Cell) } });
+          fromData.push({ r, c, v: { ...(cell as Cell) } });
         }
       }
     }
-  } else if (existingCelldata) {
+  }
+
+  const fromCelldata: CellWithRowAndCol[] = [];
+  if (existingCelldata) {
     for (const item of existingCelldata) {
       if (!item || typeof item.r !== 'number' || typeof item.c !== 'number') continue;
       const cell = item.v as Cell | null | undefined;
       if (isNonEmptyCell(cell)) {
-        celldata.push({ r: item.r, c: item.c, v: { ...(cell as Cell) } });
+        fromCelldata.push({ r: item.r, c: item.c, v: { ...(cell as Cell) } });
       }
     }
+  }
+
+  // Prefer data matrix when it has content. If data matrix is empty but celldata
+  // has content (common when loading saved celldata-only sheets), keep celldata.
+  if (fromData.length > 0) {
+    celldata = fromData;
+  } else if (fromCelldata.length > 0) {
+    celldata = fromCelldata;
   }
 
   // Preserve all sheet properties; normalize celldata as the canonical cell store.
@@ -191,6 +203,8 @@ export default function SpreadsheetEditor(props: SpreadsheetEditorProps): JSX.El
   const lastEmittedRef = useRef<string | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const hydratingRef = useRef(true);
+  const initialContentRef = useRef(content);
 
   const [workbookKey, setWorkbookKey] = useState(0);
   const [sheets, setSheets] = useState<Sheet[]>(() => {
@@ -201,6 +215,16 @@ export default function SpreadsheetEditor(props: SpreadsheetEditorProps): JSX.El
   });
 
   useEffect(() => {
+    // Ignore Workbook's initial mount onChange emissions, which may differ in shape
+    // from our saved celldata and would overwrite real content.
+    hydratingRef.current = true;
+    const t = window.setTimeout(() => {
+      hydratingRef.current = false;
+    }, 3000);
+    return () => window.clearTimeout(t);
+  }, [workbookKey]);
+
+  useEffect(() => {
     // Only resync when the prop reflects an external change (e.g. reload/conflict resolution),
     // not our own emitted serialized state.
     if (content === lastEmittedRef.current) return; // fast path: our own echo
@@ -209,6 +233,7 @@ export default function SpreadsheetEditor(props: SpreadsheetEditorProps): JSX.El
     // Genuine external change.
     const next = parseContent(content);
     lastEmittedRef.current = incomingNormalized;
+    initialContentRef.current = content;
     setSheets(next);
     setWorkbookKey((k) => k + 1);
   }, [content]);
@@ -223,6 +248,9 @@ export default function SpreadsheetEditor(props: SpreadsheetEditorProps): JSX.El
 
   const handleChange = useCallback(
     (data: Sheet[]) => {
+      // Skip FortuneSheet's initialization emissions so we don't overwrite
+      // persisted content before the user makes a real edit.
+      if (hydratingRef.current) return;
       // Prefer the workbook instance as source of truth; it exposes complete sheet state.
       const source =
         workbookRef.current && typeof workbookRef.current.getAllSheets === 'function'
