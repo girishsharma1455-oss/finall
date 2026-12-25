@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import type { WorkbookInstance } from '@fortune-sheet/react';
 import type { Cell, CellMatrix, CellWithRowAndCol, Sheet } from '@fortune-sheet/core';
+import '@fortune-sheet/react/dist/index.css';
 
 export type SpreadsheetEditorProps = {
   content: string; // JSON string of Sheet[] or empty
@@ -202,9 +203,12 @@ export default function SpreadsheetEditor(props: SpreadsheetEditorProps): JSX.El
   useEffect(() => {
     // Only resync when the prop reflects an external change (e.g. reload/conflict resolution),
     // not our own emitted serialized state.
-    if (content === lastEmittedRef.current) return;
+    if (content === lastEmittedRef.current) return; // fast path: our own echo
+    const incomingNormalized = serializeSheets(parseContent(content));
+    if (incomingNormalized === lastEmittedRef.current) return; // semantic match (key order / matrix form)
+    // Genuine external change.
     const next = parseContent(content);
-    lastEmittedRef.current = serializeSheets(next);
+    lastEmittedRef.current = incomingNormalized;
     setSheets(next);
     setWorkbookKey((k) => k + 1);
   }, [content]);
