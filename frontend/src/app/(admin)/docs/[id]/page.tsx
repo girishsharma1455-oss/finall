@@ -97,6 +97,7 @@ export default function DocEditorPage() {
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [reloadError, setReloadError] = useState('');
   const [notFound, setNotFound] = useState(false);
 
   // Refs mirror state for serialized save logic / unmount / beforeunload.
@@ -111,12 +112,14 @@ export default function DocEditorPage() {
   const readyRef = useRef(false); // true after initial load applied; guards onChange noise
   const conflictCurrentRef = useRef<ConflictCurrent | null>(null);
   const docIdRef = useRef(docId);
+  const docRef = useRef<Doc | null>(null);
 
   titleRef.current = title;
   contentRef.current = content;
   lastSavedUpdatedAtRef.current = lastSavedUpdatedAt;
   dirtyRef.current = dirty;
   docIdRef.current = docId;
+  docRef.current = doc;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -160,10 +163,14 @@ export default function DocEditorPage() {
   }, []);
 
   const loadDoc = useCallback(async (id: string) => {
-    setLoading(true);
+    const isInitialLoad = !docRef.current;
+    setLoading(isInitialLoad);
     setLoadError('');
-    setNotFound(false);
-    readyRef.current = false;
+    setReloadError('');
+    if (isInitialLoad) {
+      setNotFound(false);
+      readyRef.current = false;
+    }
     try {
       const res = await api<DocResponse>(`/docs/${encodeURIComponent(id)}`);
       if (!mountedRef.current) return;
@@ -171,9 +178,20 @@ export default function DocEditorPage() {
     } catch (err: any) {
       if (!mountedRef.current) return;
       if (err instanceof ApiRequestError && err.status === 404) {
-        setNotFound(true);
+        // Missing doc: show not-found page (safe to replace editor only when no doc).
+        if (isInitialLoad) {
+          setNotFound(true);
+        } else {
+          setReloadError('Document not found on server. Your local edits are still here.');
+        }
       } else {
-        setLoadError(err?.message || 'Failed to load document');
+        const message = err?.message || 'Failed to load document';
+        if (isInitialLoad) {
+          setLoadError(message);
+        } else {
+          // Reload failed: keep current doc/content visible and do not discard local edits.
+          setReloadError(message);
+        }
       }
     } finally {
       if (mountedRef.current) setLoading(false);
@@ -215,18 +233,49 @@ export default function DocEditorPage() {
         updatedAt: snapshotUpdatedAt,
       });
 
-      if (!mountedRef.current) return;
-
       if (result.ok) {
+        // Always update the saved updatedAt ref so any follow-up uses the fresh base.
         lastSavedUpdatedAtRef.current = result.item.updatedAt;
+
+        const changedSinceSnapshot =
+          titleRef.current !== snapshotTitle || contentRef.current !== snapshotContent;
+        const hasQueuedEdits = changedSinceSnapshot || pendingRef.current;
+
+        if (!mountedRef.current) {
+          // Component unmounted during in-flight save: no state updates, but do not drop
+          // queued local edits. Send one best-effort follow-up with latest local state.
+          if (hasQueuedEdits) {
+            pendingRef.current = false;
+            const token = getToken();
+            const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+            if (token) headers.Authorization = `Bearer ${token}`;
+            try {
+              void fetch(`${API_URL}/docs/${encodeURIComponent(id)}`, {
+                method: 'PUT',
+                headers,
+                body: JSON.stringify({
+                  title: titleRef.current,
+                  content: contentRef.current,
+                  updatedAt: lastSavedUpdatedAtRef.current,
+                }),
+                keepalive: true,
+              });
+            } catch {
+              // Best-effort only.
+            }
+          } else {
+            dirtyRef.current = false;
+            pendingRef.current = false;
+          }
+          return;
+        }
+
         setLastSavedUpdatedAt(result.item.updatedAt);
         setLastSavedAt(result.item.updatedAt);
         setConflict(null);
         conflictCurrentRef.current = null;
 
-        const changedSinceSnapshot =
-          titleRef.current !== snapshotTitle || contentRef.current !== snapshotContent;
-        if (changedSinceSnapshot) {
+        if (hasQueuedEdits) {
           dirtyRef.current = true;
           setDirty(true);
           shouldFollowUp = true;
@@ -236,25 +285,27 @@ export default function DocEditorPage() {
           pendingRef.current = false;
         }
       } else if (result.conflict) {
+        pendingRef.current = false;
+        if (!mountedRef.current) return;
         setConflict(result.message);
         conflictCurrentRef.current = result.current;
         // Keep local edits/dirty state. Do not auto-retry (stale base).
         dirtyRef.current = true;
         setDirty(true);
-        pendingRef.current = false;
       } else {
+        pendingRef.current = false;
+        if (!mountedRef.current) return;
         setSaveError(result.message || 'Save failed');
         // Keep dirty. Do not loop automatically on persistent errors.
-        pendingRef.current = false;
       }
     } catch (err: any) {
+      pendingRef.current = false;
       if (!mountedRef.current) return;
       setSaveError(err?.message || 'Save failed');
-      pendingRef.current = false;
     } finally {
       savingRef.current = false;
       if (mountedRef.current) setSaving(false);
-      if (pendingRef.current || shouldFollowUp) {
+      if (mountedRef.current && (pendingRef.current || shouldFollowUp)) {
         pendingRef.current = false;
         // Run exactly one follow-up save with latest local state.
         void performSave();
@@ -442,7 +493,7 @@ export default function DocEditorPage() {
     );
   }
 
-  if (loadError || !doc) {
+  if (!doc) {
     return (
       <div className="stack">
         <div className="panel">
@@ -535,6 +586,16 @@ export default function DocEditorPage() {
             <div>{saveError}</div>
             <div style={{ marginTop: 6, fontSize: 12, color: '#7f1d1d' }}>
               Your edits are still here. Try saving again.
+            </div>
+          </div>
+        )}
+
+        {reloadError && (
+          <div className="error-banner" style={{ margin: '16px 20px 0' }} role="alert">
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>Could not reload latest version</div>
+            <div>{reloadError}</div>
+            <div style={{ marginTop: 6, fontSize: 12, color: '#7f1d1d' }}>
+              Your local edits are still here.
             </div>
           </div>
         )}
