@@ -26,6 +26,7 @@ model Tenant {
   auditRuns   AuditRun[]
   findings    Finding[]
   events      Event[]
+  documents   Document[]
 
   @@map("tenants")
 }
@@ -332,4 +333,19 @@ model Event {
 
   @@index([tenantId, createdAt])
   @@map("events")
+}
+
+model Document {
+  id        String @id
+  tenantId  String @map("tenant_id")
+  title     String
+  type      String // RICH_TEXT | SPREADSHEET
+  content   String @default("")
+  createdAt String @map("created_at")
+  updatedAt String @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("documents")
 }
