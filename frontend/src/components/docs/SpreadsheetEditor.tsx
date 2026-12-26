@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -264,7 +264,6 @@ export default function SpreadsheetEditor(props: SpreadsheetEditorProps): JSX.El
   return (
     <div
       className="spreadsheet-editor"
-      style={{ width: '100%', height: 600, minHeight: 400 }}
       data-testid="spreadsheet-editor"
     >
       <Workbook

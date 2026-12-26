@@ -1,0 +1,43 @@
+services:
+  chat-service:
+    build: .
+    container_name: finall-chat-service
+    ports:
+      - "4100:4100"
+    environment:
+      PORT: "4100"
+      CORS_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000"
+      ALLOW_DEV_HEADERS: "false"
+      JWT_SECRET: "${JWT_SECRET:-change-me-in-production}"
+      DATA_FILE: "/app/data/chat-store.json"
+      DATABASE_URL: "postgres://nexus:nexus@postgres:5432/nexus_collab?sslmode=disable"
+      REDIS_URL: "redis://redis:6379/0"
+    volumes:
+      - chat_data:/app/data
+    depends_on:
+      - postgres
+      - redis
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: finall-chat-postgres
+    environment:
+      POSTGRES_USER: nexus
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-nexus}"
+      POSTGRES_DB: nexus_collab
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+
+  redis:
+    image: redis:7-alpine
+    container_name: finall-chat-redis
+    ports:
+      - "6379:6379"
+
+volumes:
+  chat_data:
+  pg_data:

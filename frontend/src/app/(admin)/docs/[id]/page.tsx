@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import RichTextEditor from '@/components/docs/RichTextEditor';
 import SpreadsheetEditor from '@/components/docs/SpreadsheetEditor';
+import { Badge, DetailSkeleton, ErrorBanner } from '@/components/ui';
 import { ApiRequestError, api, getToken } from '@/lib/api';
 
 type DocType = 'RICH_TEXT' | 'SPREADSHEET';
@@ -457,20 +458,18 @@ export default function DocEditorPage() {
     return '';
   })();
 
+  const saveStatusState = (() => {
+    if (saving) return 'saving';
+    if (saveError || conflict) return 'error';
+    if (dirty) return 'dirty';
+    if (lastSavedAt) return 'saved';
+    return '';
+  })();
+
   if (loading) {
     return (
       <div className="stack">
-        <div className="panel">
-          <div className="panel-header">
-            <div>
-              <div className="panel-title">Loading document…</div>
-              <div className="panel-sub">Fetching the latest version.</div>
-            </div>
-            <div className="page-actions">
-              <Link href="/docs" className="btn btn-ghost btn-sm">Back to docs</Link>
-            </div>
-          </div>
-        </div>
+        <DetailSkeleton label="Loading document" />
       </div>
     );
   }
@@ -496,18 +495,16 @@ export default function DocEditorPage() {
   if (!doc) {
     return (
       <div className="stack">
-        <div className="panel">
-          <div className="panel-header">
-            <div>
-              <div className="panel-title">Could not load document</div>
-              <div className="panel-sub">{loadError || 'An unexpected error occurred.'}</div>
-            </div>
-            <div className="page-actions">
+        <ErrorBanner
+          title="Could not load document"
+          message={loadError || 'An unexpected error occurred.'}
+          actions={
+            <>
               <button className="btn btn-primary btn-sm" onClick={() => void loadDoc(docId)}>Retry</button>
-              <Link href="/docs" className="btn btn-ghost btn-sm">Back to docs</Link>
-            </div>
-          </div>
-        </div>
+              <Link href="/docs" className="btn btn-sm">Back to docs</Link>
+            </>
+          }
+        />
       </div>
     );
   }
@@ -517,27 +514,29 @@ export default function DocEditorPage() {
       <div className="panel">
         <div className="panel-header" style={{ alignItems: 'flex-start', gap: 16 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ marginBottom: 8 }}>
-              <Link href="/docs" className="btn btn-ghost btn-sm" style={{ paddingLeft: 0 }}>
-                ← Back to docs
-              </Link>
-            </div>
+            <Link href="/docs" className="back-link">
+              ← Back to docs
+            </Link>
             <input
-              className="input"
+              className="doc-title-input"
               value={title}
               onChange={(e) => handleTitleChange(e.target.value)}
               placeholder={doc.type === 'SPREADSHEET' ? 'Untitled spreadsheet' : 'Untitled document'}
               aria-label="Document title"
-              style={{ fontSize: 20, fontWeight: 700, height: 44, maxWidth: 720 }}
             />
             <div className="panel-sub" style={{ marginTop: 8, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-              <span className={`badge ${doc.type === 'SPREADSHEET' ? 'badge-green' : 'badge-blue'}`}>
+              <Badge kind={doc.type === 'SPREADSHEET' ? 'cyan' : 'purple'}>
                 {doc.type === 'SPREADSHEET' ? 'Spreadsheet' : 'Document'}
-              </span>
-              <span aria-live="polite">{saveStatus}</span>
+              </Badge>
+              {saveStatus && (
+                <span className={`save-status ${saveStatusState}`} aria-live="polite">
+                  <span className="save-status-dot" aria-hidden="true" />
+                  {saveStatus}
+                </span>
+              )}
             </div>
           </div>
-          <div className="page-actions" style={{ paddingTop: 8 }}>
+          <div className="page-actions" style={{ paddingTop: 22 }}>
             <button
               className="btn btn-primary"
               onClick={requestSave}
@@ -550,57 +549,46 @@ export default function DocEditorPage() {
         </div>
 
         {conflict && (
-          <div
-            className="error-banner"
-            style={{
-              margin: '16px 20px 0',
-              display: 'flex',
-              gap: 12,
-              alignItems: 'flex-start',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-            }}
-            role="alert"
-          >
-            <div style={{ flex: 1, minWidth: 240 }}>
-              <div style={{ fontWeight: 600, marginBottom: 4 }}>This document changed elsewhere</div>
-              <div>{conflict}</div>
-              <div style={{ marginTop: 6, fontSize: 12, color: '#7f1d1d' }}>
-                Your local edits are still here. Reloading latest will discard your local edits.
-              </div>
-            </div>
-            <div className="page-actions">
-              <button className="btn btn-sm" onClick={() => void handleReloadLatest()}>
-                Reload latest
-              </button>
-              <button className="btn btn-ghost btn-sm" onClick={handleDismissConflict}>
-                Dismiss
-              </button>
-            </div>
+          <div style={{ padding: '16px 22px 0' }}>
+            <ErrorBanner
+              title="This document changed elsewhere"
+              message={conflict}
+              detail="Your local edits are still here. Reloading latest will discard your local edits."
+              actions={
+                <>
+                  <button className="btn btn-sm" onClick={() => void handleReloadLatest()}>
+                    Reload latest
+                  </button>
+                  <button className="btn btn-ghost btn-sm" onClick={handleDismissConflict}>
+                    Dismiss
+                  </button>
+                </>
+              }
+            />
           </div>
         )}
 
         {saveError && !conflict && (
-          <div className="error-banner" style={{ margin: '16px 20px 0' }} role="alert">
-            <div style={{ fontWeight: 600, marginBottom: 4 }}>Save failed</div>
-            <div>{saveError}</div>
-            <div style={{ marginTop: 6, fontSize: 12, color: '#7f1d1d' }}>
-              Your edits are still here. Try saving again.
-            </div>
+          <div style={{ padding: '16px 22px 0' }}>
+            <ErrorBanner
+              title="Save failed"
+              message={saveError}
+              detail="Your edits are still here. Try saving again."
+            />
           </div>
         )}
 
         {reloadError && (
-          <div className="error-banner" style={{ margin: '16px 20px 0' }} role="alert">
-            <div style={{ fontWeight: 600, marginBottom: 4 }}>Could not reload latest version</div>
-            <div>{reloadError}</div>
-            <div style={{ marginTop: 6, fontSize: 12, color: '#7f1d1d' }}>
-              Your local edits are still here.
-            </div>
+          <div style={{ padding: '16px 22px 0' }}>
+            <ErrorBanner
+              title="Could not reload latest version"
+              message={reloadError}
+              detail="Your local edits are still here."
+            />
           </div>
         )}
 
-        <div style={{ padding: 20 }}>
+        <div className="panel-body">
           {doc.type === 'RICH_TEXT' ? (
             <RichTextEditor key={`${doc.id}:${editorKey}`} content={content} onChange={handleContentChange} />
           ) : (

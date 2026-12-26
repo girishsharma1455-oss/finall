@@ -6,6 +6,10 @@ import { connectDb, pingDb, prisma } from './db/index.js';
 import { authRouter } from './routes/auth.js';
 import { apiRouter, gmailCallbackRouter } from './routes/api.js';
 import { docsRouter } from './routes/docs.js';
+import { ticketsRouter } from './routes/tickets.js';
+import { projectsRouter } from './routes/projects.js';
+import { whiteboardsRouter } from './routes/whiteboards.js';
+import { contactRouter } from './routes/contact.js';
 import { HttpError } from './lib/errors.js';
 
 await connectDb();
@@ -19,6 +23,10 @@ app.use(express.json({ limit: '1mb' }));
 app.get('/health', async (_req, res) => { res.json({ ok: true, service: 'finall-api', db: await pingDb(), time: new Date().toISOString() }); });
 app.use('/api/auth', authRouter);
 app.use('/api/integrations', gmailCallbackRouter);
+app.use('/api/tickets', ticketsRouter);
+app.use('/api/contact', contactRouter);
+app.use('/api', projectsRouter);
+app.use('/api', whiteboardsRouter);
 app.use('/api', apiRouter);
 app.use((_req, res) => { res.status(404).json({ error: { code: 'not_found', message: 'Route not found' } }); });
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

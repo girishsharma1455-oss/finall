@@ -27,6 +27,18 @@ model Tenant {
   findings    Finding[]
   events      Event[]
   documents   Document[]
+  tickets     Ticket[]
+  ticketComments TicketComment[]
+  ticketAttachments TicketAttachment[]
+  projects Project[]
+  cycles Cycle[]
+  tasks Task[]
+  taskDependencies TaskDependency[]
+  whiteboards Whiteboard[]
+  whiteboardNodes WhiteboardNode[]
+  channels Channel[]
+  chatMessages ChatMessage[]
+  chatReadReceipts ChatReadReceipt[]
 
   @@map("tenants")
 }
@@ -41,6 +53,11 @@ model User {
   createdAt    String @map("created_at")
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tickets Ticket[] @relation("TicketCreator")
+  assignedTickets Ticket[] @relation("TicketAssignee")
+  ticketComments TicketComment[]
+  ticketAttachments TicketAttachment[]
+  assignedTasks Task[] @relation("TaskAssignee")
 
   @@map("users")
 }
@@ -348,4 +365,294 @@ model Document {
 
   @@index([tenantId])
   @@map("documents")
+}
+
+model Ticket {
+  id           String  @id
+  tenantId     String  @map("tenant_id")
+  ticketNumber String  @map("ticket_number")
+  seq          Int     @map("seq")
+  userId       String  @map("user_id")
+  createdByName  String @map("created_by_name")
+  createdByEmail String @map("created_by_email")
+  subject      String
+  description  String
+  category     String  @default("General")
+  priority     String  @default("Medium")
+  status       String  @default("Open")
+  pageUrl      String? @map("page_url")
+  assignedTo   String? @map("assigned_to")
+  estimatedMinutes  Int?    @map("estimated_minutes")
+  completionMinutes Int?    @map("completion_minutes")
+  dueDate           String? @map("due_date")
+  completedAt       String? @map("completed_at")
+  tags              String?
+  createdAt    String  @map("created_at")
+  updatedAt    String  @map("updated_at")
+
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  creator  User   @relation("TicketCreator", fields: [userId], references: [id], onDelete: Cascade)
+  assignee User?  @relation("TicketAssignee", fields: [assignedTo], references: [id], onDelete: SetNull)
+  comments TicketComment[]
+  attachments TicketAttachment[]
+  linkedTasks Task[] @relation("TicketTasks")
+
+  @@unique([tenantId, ticketNumber])
+  @@index([tenantId, status])
+  @@index([tenantId, userId])
+  @@index([tenantId, updatedAt])
+  @@map("tickets")
+}
+
+model TicketComment {
+  id         String @id
+  tenantId   String @map("tenant_id")
+  ticketId   String @map("ticket_id")
+  authorId   String @map("author_id")
+  authorName String @map("author_name")
+  authorRole String @map("author_role")
+  message    String
+  isInternal Boolean @default(false) @map("is_internal")
+  createdAt  String @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+  @@index([tenantId])
+  @@map("ticket_comments")
+}
+
+model TicketAttachment {
+  id           String @id
+  tenantId     String @map("tenant_id")
+  ticketId     String @map("ticket_id")
+  uploadedBy   String @map("uploaded_by")
+  originalName String @map("original_name")
+  storedName   String @map("stored_name")
+  mimeType     String @map("mime_type")
+  sizeBytes    Int    @map("size_bytes")
+  storagePath  String @map("storage_path")
+  createdAt    String @map("created_at")
+
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  uploader User   @relation(fields: [uploadedBy], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
+  @@index([tenantId])
+  @@map("ticket_attachments")
+}
+
+model Project {
+  id          String  @id
+  tenantId    String  @map("tenant_id")
+  keyPrefix   String  @map("key_prefix")
+  name        String
+  description String?
+  status      String  @default("active")
+  nextSeq     Int     @default(1) @map("next_seq")
+  createdAt   String  @map("created_at")
+  updatedAt   String  @map("updated_at")
+
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  cycles       Cycle[]
+  tasks        Task[]
+  dependencies TaskDependency[]
+
+  @@unique([tenantId, keyPrefix])
+  @@index([tenantId, status])
+  @@map("projects")
+}
+
+model Cycle {
+  id         String  @id
+  tenantId   String  @map("tenant_id")
+  projectId  String  @map("project_id")
+  type       String  @default("sprint")
+  name       String
+  goal       String?
+  startDate  String? @map("start_date")
+  targetDate String? @map("target_date")
+  status     String  @default("planned")
+  createdAt  String  @map("created_at")
+  updatedAt  String  @map("updated_at")
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks   Task[]
+
+  @@index([projectId])
+  @@index([tenantId])
+  @@map("cycles")
+}
+
+model Task {
+  id               String  @id
+  tenantId         String  @map("tenant_id")
+  projectId        String  @map("project_id")
+  cycleId          String? @map("cycle_id")
+  parentTaskId     String? @map("parent_task_id")
+  sourceTicketId   String? @map("source_ticket_id")
+  code             String
+  seq              Int
+  title            String
+  description      String?
+  status           String  @default("backlog")
+  priority         String  @default("medium")
+  assigneeId       String? @map("assignee_id")
+  startDate        String? @map("start_date")
+  dueDate          String? @map("due_date")
+  estimatedMinutes Int     @default(0) @map("estimated_minutes")
+  loggedMinutes    Int     @default(0) @map("logged_minutes")
+  position         Int     @default(0)
+  createdAt        String  @map("created_at")
+  updatedAt        String  @map("updated_at")
+
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project      Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  cycle        Cycle?           @relation(fields: [cycleId], references: [id], onDelete: SetNull)
+  parent       Task?            @relation("TaskSubtasks", fields: [parentTaskId], references: [id], onDelete: Cascade)
+  subtasks     Task[]           @relation("TaskSubtasks")
+  sourceTicket Ticket?          @relation("TicketTasks", fields: [sourceTicketId], references: [id], onDelete: SetNull)
+  assignee     User?            @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  dependsOn    TaskDependency[] @relation("TaskDependsOn")
+  blocking     TaskDependency[] @relation("TaskBlocks")
+
+  @@unique([projectId, code])
+  @@index([projectId, status, position])
+  @@index([cycleId])
+  @@index([assigneeId, dueDate])
+  @@index([tenantId])
+  @@map("tasks")
+}
+
+model TaskDependency {
+  id              String @id
+  tenantId        String @map("tenant_id")
+  projectId       String @map("project_id")
+  taskId          String @map("task_id")
+  dependsOnTaskId String @map("depends_on_task_id")
+  relationType    String @default("blocks") @map("relation_type")
+  createdAt       String @map("created_at")
+
+  tenant        Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project       Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task          Task    @relation("TaskDependsOn", fields: [taskId], references: [id], onDelete: Cascade)
+  dependsOnTask Task    @relation("TaskBlocks", fields: [dependsOnTaskId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, dependsOnTaskId, relationType])
+  @@index([dependsOnTaskId])
+  @@index([projectId])
+  @@map("task_dependencies")
+}
+
+model Whiteboard {
+  id           String  @id
+  tenantId     String  @map("tenant_id")
+  projectId    String? @map("project_id")
+  title        String
+  template     String  @default("blank")
+  boardVersion Int     @default(1) @map("board_version")
+  createdBy    String  @map("created_by")
+  createdAt    String  @map("created_at")
+  updatedAt    String  @map("updated_at")
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  nodes  WhiteboardNode[]
+
+  @@index([tenantId, updatedAt])
+  @@map("whiteboards")
+}
+
+model WhiteboardNode {
+  id               String  @id
+  boardId          String  @map("board_id")
+  tenantId         String  @map("tenant_id")
+  type             String  // sticky | text | shape | frame | connector | live_task_embed
+  frameId          String? @map("frame_id")
+  x                Float   @default(0)
+  y                Float   @default(0)
+  w                Float   @default(200)
+  h                Float   @default(160)
+  zIndex           Int     @default(0) @map("z_index")
+  rotation         Float   @default(0)
+  contentJson      String  @default("{}") @map("content_json")
+  styleJson        String  @default("{}") @map("style_json")
+  connectorJson    String? @map("connector_json")
+  linkedEntityType String? @map("linked_entity_type")
+  linkedEntityId   String? @map("linked_entity_id")
+  syncMode         String  @default("live") @map("sync_mode")
+  boardVersion     Int     @default(1) @map("board_version")
+  updatedAt        String  @map("updated_at")
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  board  Whiteboard @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@index([boardId])
+  @@index([tenantId, linkedEntityId])
+  @@map("whiteboard_nodes")
+}
+
+model Channel {
+  id              String  @id
+  tenantId        String  @map("tenant_id")
+  type            String  @default("public") // public | private | dm | project_linked
+  name            String
+  topic           String?
+  linkedProjectId String? @map("linked_project_id")
+  createdBy       String  @map("created_by")
+  createdAt       String  @map("created_at")
+  updatedAt       String  @map("updated_at")
+
+  tenant       Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  messages     ChatMessage[]
+  readReceipts ChatReadReceipt[]
+
+  @@index([tenantId, updatedAt])
+  @@map("channels")
+}
+
+model ChatMessage {
+  id               String  @id
+  tenantId         String  @map("tenant_id")
+  channelId        String  @map("channel_id")
+  threadRootId     String? @map("thread_root_id")
+  senderId         String  @map("sender_id")
+  senderName       String  @map("sender_name")
+  clientNonce      String? @map("client_nonce")
+  content          String
+  priority         String  @default("normal") // normal | urgent
+  reactionsJson    String  @default("{}") @map("reactions_json")
+  linkedEntityType String? @map("linked_entity_type")
+  linkedEntityId   String? @map("linked_entity_id")
+  replyCount       Int     @default(0) @map("reply_count")
+  editedAt         String? @map("edited_at")
+  deletedAt        String? @map("deleted_at")
+  createdAt        String  @map("created_at")
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  channel Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, senderId, clientNonce])
+  @@index([channelId, createdAt])
+  @@index([threadRootId])
+  @@map("chat_messages")
+}
+
+model ChatReadReceipt {
+  id                String @id
+  tenantId          String @map("tenant_id")
+  channelId         String @map("channel_id")
+  userId            String @map("user_id")
+  lastReadMessageId String @map("last_read_message_id")
+  readAt            String @map("read_at")
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  channel Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, userId])
+  @@index([tenantId, userId])
+  @@map("chat_read_receipts")
 }

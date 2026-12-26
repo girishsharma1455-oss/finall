@@ -1,10 +1,20 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, fmtDateTime } from '@/lib/api';
+import {
+  Badge,
+  ConfirmDialog,
+  Empty,
+  ErrorBanner,
+  PageHeader,
+  TableSkeleton,
+  Tabs,
+} from '@/components/ui';
 
 type DocType = 'RICH_TEXT' | 'SPREADSHEET';
+type FilterTab = 'ALL' | DocType;
 
 type DocListItem = {
   id: string;
@@ -25,6 +35,9 @@ export default function DocsPage() {
   const [error, setError] = useState('');
   const [creating, setCreating] = useState<DocType | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmTarget, setConfirmTarget] = useState<DocListItem | null>(null);
+  const [tab, setTab] = useState<FilterTab>('ALL');
+  const [search, setSearch] = useState('');
 
   const load = useCallback(async () => {
     setError('');
@@ -47,7 +60,7 @@ export default function DocsPage() {
     setError('');
     setCreating(type);
     try {
-      const res = await api<{ item: DocListItem }>(`/docs`, {
+      const res = await api<{ item: DocListItem }>('/docs', {
         method: 'POST',
         body: { type },
       });
@@ -58,14 +71,15 @@ export default function DocsPage() {
     }
   }
 
-  async function deleteDoc(id: string, title: string) {
-    const ok = window.confirm(`Delete "${title || 'Untitled'}"? This cannot be undone.`);
-    if (!ok) return;
+  async function confirmDelete() {
+    if (!confirmTarget) return;
+    const { id } = confirmTarget;
     setError('');
     setDeletingId(id);
     try {
       await api<{ ok: true }>(`/docs/${encodeURIComponent(id)}`, { method: 'DELETE' });
       setItems((prev) => prev.filter((d) => d.id !== id));
+      setConfirmTarget(null);
     } catch (err: any) {
       setError(err?.message || 'Failed to delete document');
     } finally {
@@ -73,15 +87,39 @@ export default function DocsPage() {
     }
   }
 
+  const counts = useMemo(() => {
+    let rich = 0;
+    let sheet = 0;
+    for (const d of items) {
+      if (d.type === 'SPREADSHEET') sheet += 1;
+      else rich += 1;
+    }
+    return { all: items.length, rich, sheet };
+  }, [items]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter((d) => {
+      if (tab !== 'ALL' && d.type !== tab) return false;
+      if (q && !(d.title || 'Untitled').toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [items, tab, search]);
+
   return (
     <div className="stack">
-      <div className="panel">
-        <div className="panel-header">
-          <div>
-            <div className="panel-title">Documents</div>
-            <div className="panel-sub">Create and manage rich text documents and spreadsheets for your workspace.</div>
-          </div>
-          <div className="page-actions">
+      <PageHeader
+        title="Documents"
+        subtitle="Create and manage rich text documents and spreadsheets for your workspace."
+        actions={
+          <>
+            <button
+              className="btn btn-secondary"
+              onClick={() => void createDoc('SPREADSHEET')}
+              disabled={creating !== null}
+            >
+              {creating === 'SPREADSHEET' ? 'Creating…' : 'New spreadsheet'}
+            </button>
             <button
               className="btn btn-primary"
               onClick={() => void createDoc('RICH_TEXT')}
@@ -89,39 +127,86 @@ export default function DocsPage() {
             >
               {creating === 'RICH_TEXT' ? 'Creating…' : 'New document'}
             </button>
-            <button
-              className="btn"
-              onClick={() => void createDoc('SPREADSHEET')}
-              disabled={creating !== null}
-            >
-              {creating === 'SPREADSHEET' ? 'Creating…' : 'New spreadsheet'}
-            </button>
-          </div>
-        </div>
+          </>
+        }
+      />
 
-        {error && <div className="error-banner" style={{ margin: '16px 20px 0' }}>{error}</div>}
+      {error && (
+        <ErrorBanner
+          message={error}
+          actions={
+            <button className="btn btn-sm" onClick={() => void load()}>
+              Retry
+            </button>
+          }
+        />
+      )}
+
+      <div className="panel">
+        <div className="panel-header">
+          <Tabs<FilterTab>
+            ariaLabel="Filter documents by type"
+            value={tab}
+            onChange={setTab}
+            items={[
+              { value: 'ALL', label: 'All', count: counts.all },
+              { value: 'RICH_TEXT', label: 'Documents', count: counts.rich },
+              { value: 'SPREADSHEET', label: 'Spreadsheets', count: counts.sheet },
+            ]}
+          />
+          <input
+            type="search"
+            className="input"
+            placeholder="Filter by title…"
+            aria-label="Filter documents by title"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ width: 220, minHeight: 34, padding: '6px 12px', fontSize: 13 }}
+          />
+        </div>
 
         <div className="table-wrap">
           {loading ? (
-            <div className="empty-state">
-              <div className="empty-title">Loading documents…</div>
-              <div className="muted">Fetching your workspace documents.</div>
-            </div>
-          ) : items.length === 0 ? (
-            <div className="empty-state">
-              <div className="empty-title">No documents yet</div>
-              <div className="muted" style={{ marginBottom: 14 }}>
-                Create a document or spreadsheet to get started.
-              </div>
-              <div className="page-actions" style={{ justifyContent: 'center' }}>
-                <button className="btn btn-primary btn-sm" onClick={() => void createDoc('RICH_TEXT')} disabled={creating !== null}>
-                  New document
-                </button>
-                <button className="btn btn-sm" onClick={() => void createDoc('SPREADSHEET')} disabled={creating !== null}>
-                  New spreadsheet
-                </button>
-              </div>
-            </div>
+            <TableSkeleton rows={5} label="Loading documents" />
+          ) : filtered.length === 0 ? (
+            <Empty
+              title={items.length === 0 ? 'No documents yet' : 'No matching documents'}
+              detail={
+                items.length === 0
+                  ? 'Create a document or spreadsheet to get started.'
+                  : 'Try switching tabs or clearing your search query.'
+              }
+              action={
+                items.length === 0 ? (
+                  <div className="page-actions" style={{ justifyContent: 'center' }}>
+                    <button
+                      className="btn btn-primary btn-sm"
+                      onClick={() => void createDoc('RICH_TEXT')}
+                      disabled={creating !== null}
+                    >
+                      New document
+                    </button>
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => void createDoc('SPREADSHEET')}
+                      disabled={creating !== null}
+                    >
+                      New spreadsheet
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      setTab('ALL');
+                      setSearch('');
+                    }}
+                  >
+                    Reset filters
+                  </button>
+                )
+              }
+            />
           ) : (
             <table className="table">
               <thead>
@@ -129,11 +214,11 @@ export default function DocsPage() {
                   <th>Title</th>
                   <th>Type</th>
                   <th>Updated</th>
-                  <th style={{ width: 100, textAlign: 'right' }}>Actions</th>
+                  <th style={{ width: 150, textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {items.map((doc) => (
+                {filtered.map((doc) => (
                   <tr
                     key={doc.id}
                     className="row-link"
@@ -146,16 +231,17 @@ export default function DocsPage() {
                     }}
                     tabIndex={0}
                     role="link"
+                    aria-label={`Open ${doc.title || 'Untitled'}`}
                   >
                     <td>
                       <div className="cell-primary">{doc.title || 'Untitled'}</div>
                     </td>
                     <td>
-                      <span className={`badge ${doc.type === 'SPREADSHEET' ? 'badge-green' : 'badge-blue'}`}>
+                      <Badge kind={doc.type === 'SPREADSHEET' ? 'cyan' : 'purple'}>
                         {typeLabel(doc.type)}
-                      </span>
+                      </Badge>
                     </td>
-                    <td className="muted">{fmtDateTime(doc.updatedAt)}</td>
+                    <td className="muted tabular">{fmtDateTime(doc.updatedAt)}</td>
                     <td style={{ textAlign: 'right' }}>
                       <div className="page-actions" style={{ justifyContent: 'flex-end' }} onClick={(e) => e.stopPropagation()}>
                         <button
@@ -169,9 +255,10 @@ export default function DocsPage() {
                         </button>
                         <button
                           className="btn btn-danger btn-sm"
+                          aria-label={`Delete ${doc.title || 'Untitled'}`}
                           onClick={(e) => {
                             e.stopPropagation();
-                            void deleteDoc(doc.id, doc.title);
+                            setConfirmTarget(doc);
                           }}
                           disabled={deletingId === doc.id}
                         >
@@ -186,6 +273,21 @@ export default function DocsPage() {
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmTarget !== null}
+        title="Delete document"
+        message={
+          <>
+            Delete <strong style={{ color: 'var(--text)' }}>&ldquo;{confirmTarget?.title || 'Untitled'}&rdquo;</strong>? This action cannot be undone.
+          </>
+        }
+        confirmLabel="Delete"
+        danger
+        busy={deletingId !== null}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setConfirmTarget(null)}
+      />
     </div>
   );
 }
