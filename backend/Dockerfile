@@ -10,7 +10,7 @@ RUN npx prisma generate
 COPY tsconfig.json ./
 COPY src/ src/
 
-RUN mkdir -p data
+RUN mkdir -p data prisma/data && chown -R node:node /app/data /app/prisma
 
 ENV NODE_ENV=production PORT=4000
 EXPOSE 4000
