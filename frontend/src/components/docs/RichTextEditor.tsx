@@ -61,7 +61,7 @@ function Divider() {
   return <span className="rte-divider" aria-hidden="true" />;
 }
 
-export default function RichTextEditor(props: RichTextEditorProps): JSX.Element {
+export default function RichTextEditor(props: RichTextEditorProps) {
   const { content, onChange } = props;
 
   const editor = useEditor({

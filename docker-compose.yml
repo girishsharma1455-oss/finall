@@ -7,7 +7,7 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=4000
-      - DATABASE_URL=${DATABASE_URL:-file:./data/finall.db}
+      - DATABASE_URL=${DATABASE_URL:-file:../data/finall.db}
       - CORS_ORIGINS=${CORS_ORIGINS}
     volumes:
       - backend-data:/app/data
