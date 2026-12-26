@@ -197,7 +197,7 @@ const Workbook = dynamic(
   { ssr: false, loading: () => <div style={{ padding: 16, color: '#6b7280' }}>Loading spreadsheet...</div> }
 );
 
-export default function SpreadsheetEditor(props: SpreadsheetEditorProps): JSX.Element {
+export default function SpreadsheetEditor(props: SpreadsheetEditorProps) {
   const { content, onChange } = props;
   const workbookRef = useRef<WorkbookInstance | null>(null);
   const lastEmittedRef = useRef<string | null>(null);

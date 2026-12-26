@@ -1024,7 +1024,7 @@ export default function ExcalidrawWhiteboardPage() {
                 };
           setNodes((prev) => [...prev, shapeNode]);
           setLastRawStroke({ replacedId: shapeNode.id, rawNode });
-          const label = matched.shapeKind || (matched.kind === 'shape' ? 'rectangle' : matched.kind);
+          const label = matched.kind === 'line' ? 'line' : matched.shapeKind;
           setNotice(`Snapped stroke to ${label.replace('_', ' ')}.`);
           setDirty(true);
           setActiveStroke(null);
