@@ -2,13 +2,17 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, docs-feature]
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend:
-    name: Backend
+    name: Backend (Node / Express)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -21,10 +25,11 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
+      - run: npx prisma generate
       - run: npm run typecheck
 
   frontend:
-    name: Frontend
+    name: Frontend (Next.js)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -39,3 +44,19 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm run build
+
+  chat-service:
+    name: Chat Service (Go)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: chat-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache: false
+      - run: go vet ./...
+      - run: go test -v ./...
+      - run: go build -o /tmp/chat-service ./cmd/chat-service
